@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Foto kamu dari Popotoan</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+  // ====== ISI SEKALI SAJA ======
+  // API key Google (Google Cloud → project Popotoan → APIs & Services → Credentials → Create credentials → API key).
+  // Batasi: "Website restrictions" = alamat GitHub Pages kamu, "API restrictions" = Google Drive API.
+  const API_KEY = "TEMPEL_API_KEY_DI_SINI";
+  const INSTAGRAM = "";   // mis. "https://instagram.com/popotoan" (kosongkan kalau tidak perlu)
+</script>
+<style>
+  :root{--arang:#292929;--kertas:#f2ede0;--kuning:#f5c908;--merah:#d93a2b;--garis:rgba(41,41,41,.14)}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--kertas);color:var(--arang);font-family:"Plus Jakarta Sans",-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+  header{background:var(--kuning);padding:22px 20px 26px;text-align:center;border-bottom:2px solid var(--arang)}
+  header img{height:54px}
+  h1{font-family:Caprasimo,serif;font-weight:400;font-size:30px;margin:10px 0 2px}
+  .sub{font-size:14px;opacity:.75}
+  main{max-width:760px;margin:0 auto;padding:18px 16px 60px}
+  .all{display:flex;gap:10px;justify-content:center;margin:4px 0 18px;flex-wrap:wrap}
+  .btn{appearance:none;border:2px solid var(--arang);background:#fff;color:var(--arang);font:800 15px "Plus Jakarta Sans",sans-serif;
+       padding:12px 18px;border-radius:999px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:8px;
+       box-shadow:0 4px 0 var(--arang);transition:transform .12s, box-shadow .12s}
+  .btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--arang)}
+  .btn.hitam{background:var(--arang);color:#fff;box-shadow:0 4px 0 #000}
+  .btn.kuning{background:var(--kuning)}
+  .btn[disabled]{opacity:.6;pointer-events:none}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:520px){.grid{grid-template-columns:1fr}}
+  .card{background:#fff;border:2px solid var(--arang);border-radius:18px;overflow:hidden;display:flex;flex-direction:column;
+        opacity:0;transform:translateY(12px);animation:in .45s ease forwards}
+  .card.besar{grid-column:1/-1}
+  @keyframes in{to{opacity:1;transform:none}}
+  .media{background:#faf7ef;display:flex;align-items:center;justify-content:center;min-height:180px}
+  .media img,.media video{width:100%;height:auto;display:block}
+  .meta{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-top:2px solid var(--arang)}
+  .meta b{font-size:14px}.meta span{font-size:12px;opacity:.65;display:block}
+  .meta .btn{padding:8px 14px;font-size:13px;box-shadow:0 3px 0 var(--arang)}
+  .pesan{text-align:center;padding:40px 10px}
+  .pesan h2{font-family:Caprasimo,serif;font-weight:400}
+  .spin{width:38px;height:38px;border:4px solid var(--garis);border-top-color:var(--arang);border-radius:50%;animation:sp 1s linear infinite;margin:0 auto 14px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .bar{height:8px;background:#fff;border:2px solid var(--arang);border-radius:99px;overflow:hidden;width:220px;margin:8px auto 0;display:none}
+  .bar i{display:block;height:100%;width:0;background:var(--kuning);transition:width .2s}
+  footer{text-align:center;font-size:12px;opacity:.6;padding:20px}
+  .tip{font-size:12px;text-align:center;opacity:.65;margin:-6px 0 16px}
+</style>
+</head>
+<body>
+<header>
+  <img src="logo.png" alt="Popotoan" onerror="this.style.display='none'">
+  <h1>Foto kamu udah jadi!</h1>
+  <div class="sub" id="sub">Simpan sebelum link-nya kedaluwarsa ya</div>
+</header>
+<main>
+  <div id="isi"><div class="pesan"><div class="spin"></div>Lagi ambil foto kamu…</div></div>
+</main>
+<footer>Popotoan · terima kasih udah foto bareng 💛</footer>
+<script>
+const $ = id => document.getElementById(id);
+const folder = new URLSearchParams(location.search).get("f") || "";
+const API = "https://www.googleapis.com/drive/v3/files";
+const media = id => `${API}/${encodeURIComponent(id)}?alt=media&key=${API_KEY}`;
+// urutan & label file
+const JENIS = [
+  {re:/^foto_frame\.jpg$/i, label:"Foto + frame", key:"frame", besar:true},
+  {re:/^live\.mp4$/i,       label:"Live video",   key:"live",  besar:true},
+  {re:/^live\.gif$/i,       label:"GIF",          key:"gif"},
+  {re:/^foto(_\d+)?\.jpg$/i,label:"Foto",         key:"foto"},
+];
+function urut(name){ const m = name.match(/_(\d+)\./); return m ? +m[1] : 1; }
+function jenis(name){ return JENIS.findIndex(j=>j.re.test(name)); }
+function ukuran(b){ b=+b||0; return b>1e6 ? (b/1e6).toFixed(1)+" MB" : Math.max(1,Math.round(b/1e3))+" KB"; }
+function gagal(judul, teks){ $("isi").innerHTML = `<div class="pesan"><h2>${judul}</h2><p>${teks}</p></div>`; }
+
+async function ambilBlob(id, onProg){
+  const r = await fetch(media(id)); if(!r.ok) throw new Error("HTTP "+r.status);
+  return await r.blob();
+}
+async function unduh(f, btn){
+  const lama = btn.textContent; btn.textContent = "Mengunduh…"; btn.disabled = true;
+  try{
+    const blob = await ambilBlob(f.id);
+    const file = new File([blob], f.nama, {type: blob.type || f.mimeType});
+    // di HP: lembar bagikan → "Simpan gambar/video" langsung ke galeri
+    if(navigator.canShare && navigator.canShare({files:[file]}) && /iPhone|iPad|Android/i.test(navigator.userAgent)){
+      try{ await navigator.share({files:[file]}); btn.textContent = lama; btn.disabled=false; return; }catch(e){ if(e.name==="AbortError"){ btn.textContent=lama; btn.disabled=false; return; } }
+    }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = f.nama;
+    document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();}, 4000);
+    btn.textContent = "Tersimpan ✓";
+  }catch(e){ btn.textContent = "Gagal, coba lagi"; }
+  setTimeout(()=>{ btn.textContent = lama; btn.disabled = false; }, 2200);
+}
+async function unduhZip(files, btn){
+  const lama = btn.textContent; btn.disabled = true; $("bar").style.display = "block";
+  try{
+    const zip = new JSZip(); let n = 0;
+    for(const f of files){
+      btn.textContent = `Mengemas ${n+1}/${files.length}…`;
+      zip.file(f.nama, await ambilBlob(f.id)); n++;
+      $("bar").firstChild.style.width = (n/files.length*100)+"%";
+    }
+    const blob = await zip.generateAsync({type:"blob"});
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = (window.NAMA||"Popotoan")+".zip";
+    document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();}, 4000);
+    btn.textContent = "ZIP tersimpan ✓";
+  }catch(e){ btn.textContent = "Gagal, coba lagi"; }
+  setTimeout(()=>{ btn.textContent = lama; btn.disabled = false; $("bar").style.display="none"; }, 2500);
+}
+
+async function mulai(){
+  if(!folder || !/^[A-Za-z0-9_\-]+$/.test(folder)) return gagal("Link-nya kurang lengkap", "Coba scan ulang QR dari Popotoan.");
+  if(!API_KEY || API_KEY.startsWith("TEMPEL")) return gagal("Halaman belum disetel", "Operator: isi API_KEY di index.html.");
+  let files;
+  try{
+    const q = encodeURIComponent(`'${folder}' in parents and trashed = false`);
+    const r = await fetch(`${API}?q=${q}&fields=files(id,name,mimeType,size)&pageSize=50&key=${API_KEY}`);
+    if(r.status === 404 || r.status === 403) return gagal("Fotonya udah nggak ada", "Link ini sudah kedaluwarsa atau dihapus.");
+    if(!r.ok) throw new Error(r.status);
+    files = (await r.json()).files || [];
+  }catch(e){ return gagal("Gagal memuat", "Cek internet kamu, lalu muat ulang halaman ini."); }
+
+  // info.json: soft file mana yang boleh didapat customer
+  let soft = null; const info = files.find(f=>f.name === "info.json");
+  if(info){ try{ const j = await (await fetch(media(info.id))).json(); soft = j.soft || null; window.NAMA = j.name || "Popotoan"; }catch(e){} }
+  const tampil = files.filter(f=>{ const k = jenis(f.name); if(k<0) return false; return !soft || soft.includes(JENIS[k].key); })
+                      .sort((a,b)=> jenis(a.name)-jenis(b.name) || urut(a.name)-urut(b.name));
+  if(!tampil.length) return gagal("Fotonya lagi diproses", "Tunggu sebentar lalu muat ulang ya. Video biasanya butuh 1–2 menit.");
+
+  const namaFile = (f,i) => {
+    const k = JENIS[jenis(f.name)]; const ext = f.name.split(".").pop();
+    const sama = tampil.filter(x=>jenis(x.name)===jenis(f.name)); const no = sama.length>1 ? "-"+(sama.indexOf(f)+1) : "";
+    return `Popotoan ${k.label.replace(/[^A-Za-z0-9 ]/g,"").trim()}${no}.${ext}`;
+  };
+  const banyakFoto = tampil.filter(f=>JENIS[jenis(f.name)].key==="foto").length > 1;
+  const list = tampil.map((f,i)=>{ const k = JENIS[jenis(f.name)];
+    const label = k.key==="foto" && banyakFoto ? "Foto "+urut(f.name) : k.label;
+    return {id:f.id, mimeType:f.mimeType, size:f.size, nama:namaFile(f,i), k:Object.assign({}, k, {label})}; });
+  const masihProses = soft && ((soft.includes("live") && !files.some(f=>/live\.mp4$/i.test(f.name))) || (soft.includes("gif") && !files.some(f=>/live\.gif$/i.test(f.name))));
+
+  $("isi").innerHTML = `<div class="all"><button class="btn hitam" id="zip">⬇ Download semua (ZIP)</button></div>
+    <div class="bar" id="bar"><i></i></div>
+    <div class="tip">Di HP, tombol "Simpan" membuka menu bagikan → pilih <b>Simpan gambar / video</b>.</div>
+    ${masihProses?'<div class="tip">Live video masih diproses, muat ulang halaman ini sebentar lagi.</div>':''}
+    <div class="grid" id="grid"></div>
+    ${INSTAGRAM?`<div class="all" style="margin-top:22px"><a class="btn kuning" href="${INSTAGRAM}" target="_blank" rel="noopener">Follow Popotoan</a></div>`:''}`;
+  const grid = $("grid");
+  list.forEach((f,i)=>{
+    const c = document.createElement("div"); c.className = "card"+(f.k.besar?" besar":""); c.style.animationDelay = (i*70)+"ms";
+    const src = media(f.id);
+    const isi = f.mimeType.startsWith("video") ? `<video src="${src}" autoplay loop muted playsinline controls></video>`
+                                               : `<img src="${src}" loading="lazy" alt="${f.k.label}">`;
+    c.innerHTML = `<div class="media">${isi}</div><div class="meta"><div><b>${f.k.label}</b><span>${ukuran(f.size)}</span></div><button class="btn">Simpan</button></div>`;
+    c.querySelector("button").onclick = e => unduh(f, e.currentTarget);
+    grid.appendChild(c);
+  });
+  $("zip").onclick = e => unduhZip(list, e.currentTarget);
+}
+mulai();
+</script>
+</body>
+</html>
